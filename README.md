@@ -8,8 +8,21 @@ Tamamen **çevrimdışı** çalışır: broker bağlantısı yok, emir iletimi y
 ağ çağrısı yok. Sadece okuma ve analiz.
 
 ```bash
-python -m streamlit run C:\Users\zorbey.caliskan\fxvol_dashboard\app.py
+python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\app.py
 ```
+
+---
+
+## 0. Nerede duruyor?
+
+| Ne | Yer |
+|---|---|
+| Uygulama klasörü | `C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard` |
+| Başlatıcı | Masaüstünde **START FX Vol Dashboard.bat** — çift tıkla |
+| Excel dosyası | `C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard_Bloomberg.xlsx` |
+
+Başlatıcıya çift tıklamak yeterli: siyah bir pencere açılır ve uygulama
+tarayıcıda gelir. O pencereyi kapatmak uygulamayı durdurur.
 
 ---
 
@@ -224,5 +237,5 @@ Emir iletimi, broker API'si, canlı veri akışı, backtest motoru, kimlik
 doğrulama, sunucuya kurulum. Bunlardan biri gerekiyorsa önce konuşalım.
 
 ```bash
-python -m streamlit run C:\Users\zorbey.caliskan\fxvol_dashboard\app.py
+python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\app.py
 ```
