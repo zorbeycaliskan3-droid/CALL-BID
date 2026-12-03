@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from fxvol.charts import iv_rv_chart, percentile_strip
+from fxvol.charts import iv_rv_chart, percentile_strip, skew_heatmap, skew_history_chart, smile_chart
 from fxvol.config import SURFACE_TENORS, TENORS, Paths, pip_size_for, price_decimals
 from fxvol.gamma import (
     call_put_balance,
@@ -19,6 +19,7 @@ from fxvol.gamma import (
     window_reach,
 )
 from fxvol.io import has_chain_block, load_store, parse_chain, parse_snapshot, rebuild_store
+from fxvol.skew import add_measures, analyse_all, has_skew_block, overview_table, parse_skew
 from fxvol.signals import (
     directional_lean,
     follow_through,
@@ -45,14 +46,32 @@ TONE_COLOR = {"green": "#1b7f3b", "orange": "#b26a00", "red": "#b3261e", "gray":
 
 paths = Paths(Path(__file__).parent)
 chain_path = paths.root / "data" / "chain.csv"
+skew_path = paths.root / "data" / "skew.csv"
 
 st.sidebar.header("Upload")
 uploads = st.sidebar.file_uploader(
-    "Daily export (snapshot + option chains)", type="csv", accept_multiple_files=True, key="uploads"
+    "Daily exports (snapshot + option chains, and the Skew sheet)", type="csv", accept_multiple_files=True, key="uploads"
 )
 if uploads:
     paths.incoming.mkdir(parents=True, exist_ok=True)
     for upload in uploads:
+        # The skew export carries its own history; it never enters data/incoming/,
+        # which rebuild_store reads as FX snapshots.
+        probe = paths.root / "data" / f".probe_{upload.name}"
+        probe.parent.mkdir(parents=True, exist_ok=True)
+        probe.write_bytes(upload.getvalue())
+        if has_skew_block(probe):
+            try:
+                skew_assets = sorted(parse_skew(probe)["asset"].unique())
+            except ValueError as error:
+                st.sidebar.error(f"{upload.name}: skew block unreadable — {error}")
+            else:
+                skew_path.write_bytes(probe.read_bytes())
+                st.sidebar.success(f"{upload.name}: skew history — {', '.join(skew_assets)}")
+            probe.unlink()
+            continue
+        probe.unlink()
+
         target = paths.incoming / upload.name
         target.write_bytes(upload.getvalue())
         try:
@@ -90,7 +109,7 @@ if chain_file is not None:
 store = rebuild_store(paths)
 fx_pairs = sorted(store["pair"].unique()) if not store.empty else []
 
-tab_gamma, tab_fx = st.tabs(["Gamma exposure", "FX pairs"])
+tab_gamma, tab_fx, tab_skew = st.tabs(["Gamma exposure", "FX pairs", "Skew"])
 
 latest_row = (
     store.sort_values("date").iloc[-1] if not store.empty else pd.Series(dtype="object")
@@ -308,9 +327,8 @@ with tab_gamma:
 with tab_fx:
     if store.empty:
         st.info("No snapshot stored yet. Upload the daily export in the sidebar.")
-        st.stop()
 
-    for pair, pair_tab in zip(fx_pairs, st.tabs(fx_pairs)):
+    for pair, pair_tab in zip(fx_pairs, st.tabs(fx_pairs) if fx_pairs else []):
         with pair_tab:
             with st.expander("Settings", expanded=False):
                 f2, f3, f4, f5 = st.columns(4)
@@ -621,3 +639,123 @@ with tab_fx:
             st.dataframe(store, use_container_width=True, key=f"store_{pair}")
             st.download_button("Download CSV", store.to_csv(index=False).encode("utf-8"),
                                "snapshots.csv", "text/csv", key=f"dl_{pair}")
+
+
+with tab_skew:
+    if not skew_path.exists():
+        st.info(
+            "No skew history loaded. Open Skew_Bloomberg.xlsx, wait for the status cell on "
+            "the Skew sheet to read READY, save that sheet as CSV and drop it in the sidebar."
+        )
+    else:
+        with st.expander("Settings", expanded=False):
+            s1, s2 = st.columns(2)
+            skew_window = s1.number_input(
+                "Percentile lookback (rows)", value=252, min_value=60, step=20, key="skew_window"
+            )
+            skew_horizon = s2.number_input(
+                "Change horizon (days)", value=5, min_value=1, max_value=20, step=1, key="skew_horizon"
+            )
+        try:
+            skew_hist = parse_skew(skew_path)
+        except ValueError as error:
+            st.error(f"Skew: {error}")
+        else:
+            reads, problems = analyse_all(skew_hist, int(skew_window), int(skew_horizon))
+            for problem in problems:
+                st.warning(problem)
+            latest = max((r.date for r in reads), default=None)
+            if latest is not None:
+                st.markdown(f"### Option skew — {latest:%Y-%m-%d}")
+                business_days_old = len(pd.bdate_range(latest, pd.Timestamp.today().normalize())) - 1
+                if business_days_old > 1:
+                    st.warning(f"Skew history ends {business_days_old} business days ago.")
+
+            st.plotly_chart(
+                skew_heatmap(reads, title="Where each asset's skew sits against its own history"),
+                use_container_width=True, key="skew_heatmap",
+            )
+            st.caption(
+                "Red on **RR 1M** or **1M−3M skew** means the downside is unusually dear for that "
+                "asset; blue means unusually cheap. **Wing premium** and **ATM vol** are levels, so "
+                "red there is low and blue high. Percentiles never compare one asset with another."
+            )
+
+            table = overview_table(reads)
+            table["ret_5d"] = table["ret_5d"] * 100      # log return to percent for display
+            st.dataframe(
+                table,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "ret_5d": st.column_config.NumberColumn(f"ret {int(skew_horizon)}d", format="%.2f%%"),
+                    "atm_1m": st.column_config.NumberColumn("ATM 1M", format="%.2f"),
+                    "rr_1m": st.column_config.NumberColumn("RR 1M", format="%+.2f"),
+                    "rr_norm": st.column_config.NumberColumn("RR / ATM", format="%+.3f"),
+                    "rr_pctile": st.column_config.ProgressColumn("RR pctile", min_value=0.0, max_value=1.0, format="%.2f"),
+                    "rr_chg": st.column_config.NumberColumn(f"RR Δ{int(skew_horizon)}d", format="%+.2f"),
+                    "resid_z": st.column_config.NumberColumn("resid z", format="%+.1f"),
+                    "term": st.column_config.NumberColumn("1M−3M", format="%+.2f"),
+                    "bf_1m": st.column_config.NumberColumn("wings", format="%.2f"),
+                    "score": st.column_config.NumberColumn("score", format="%+.2f"),
+                },
+            )
+            st.caption(
+                "**RR** is call vol minus put vol in vol points (negative = puts dearer). **resid z** "
+                "is how far the skew moved over the horizon beyond what the spot move alone explains, "
+                "against every other window of the same length in the lookback: below −1.5 is fresh "
+                "demand for protection, above +1.5 protection being sold. **score** blends where the "
+                "skew sits (35%) with that unexplained move (65%). Positioning, not a forecast."
+            )
+
+            measured = add_measures(skew_hist)
+            for read, asset_tab in zip(reads, st.tabs([r.asset for r in reads]) if reads else []):
+                with asset_tab:
+                    tone = (
+                        "gray" if read.lean in ("Neutral", "No read")
+                        else "green" if read.lean == "Upside favoured" else "red"
+                    )
+                    first = read.flags[0] if read.flags else "Skew within its usual range — nothing unusual today."
+                    st.markdown(
+                        f"<div style='padding:16px 20px;border-radius:6px;border-left:6px solid "
+                        f"{TONE_COLOR[tone]};background:rgba(128,128,128,0.10)'>"
+                        f"<div style='font-size:1.45rem;font-weight:700'>{read.asset}: {read.lean}</div>"
+                        f"<div style='font-size:1.05rem;margin-top:2px'>{first}</div>"
+                        f"<div style='opacity:0.7;margin-top:6px'>score {read.score:+.2f} · "
+                        f"level {read.level:+.2f} · unexplained change {read.change:+.2f} · "
+                        f"spot beta {read.residual.beta:+.3f} · positioning, not a forecast</div></div>",
+                        unsafe_allow_html=True,
+                    )
+                    for extra in read.flags[1:]:
+                        st.markdown(f"- {extra}")
+
+                    m1, m2, m3, m4, m5 = st.columns(5)
+                    m1.metric("ATM 1M", f"{read.atm_1m:.2f}")
+                    m2.metric("RR 1M", f"{read.rr_1m:+.2f}", f"{read.rr_chg:+.2f} in {int(skew_horizon)}d")
+                    m3.metric("RR 3M", f"{read.rr_3m:+.2f}")
+                    m4.metric("RR pctile", "—" if pd.isna(read.rr_pctile) else f"{read.rr_pctile:.0%}")
+                    m5.metric("resid z", "—" if pd.isna(read.residual.z) else f"{read.residual.z:+.1f}")
+
+                    asset_hist = measured[measured["asset"] == read.asset]
+                    h1, h2 = st.columns([3, 2])
+                    with h1:
+                        st.plotly_chart(
+                            skew_history_chart(asset_hist, int(skew_window), title="RR 1M / ATM against spot"),
+                            use_container_width=True, key=f"skew_hist_{read.asset}",
+                        )
+                    with h2:
+                        st.plotly_chart(
+                            smile_chart(asset_hist, title="Smile: today vs a month ago"),
+                            use_container_width=True, key=f"skew_smile_{read.asset}",
+                        )
+                    wing_note = (
+                        "25-delta wings rebuilt from ATM, RR and BF"
+                        if read.kind == "fx" else "fixed-moneyness wings (see the Skew sheet's field row)"
+                    )
+                    st.caption(
+                        f"**Left.** Normalised risk reversal with its 10th and 90th percentile. When "
+                        f"it falls while spot rises, protection is being bought into strength. "
+                        f"**Right.** {wing_note}; a steeper left side than a month ago means the "
+                        f"downside got dearer. {read.n_obs} rows of history."
+                    )
+

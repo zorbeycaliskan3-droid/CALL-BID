@@ -1,14 +1,14 @@
 # FX Volatilite ve Gamma Exposure Paneli
 
 Bloomberg'den Excel ile çekilen opsiyon verisini okuyup, günlük bir volatilite
-rejimi okuması ve hisse/endeks bazında gamma exposure grafiği üreten yerel bir
-Streamlit uygulaması.
+rejimi okuması, hisse/endeks bazında gamma exposure grafiği ve endeks, hisse ve
+FX için opsiyon skew monitörü üreten yerel bir Streamlit uygulaması.
 
 Tamamen **çevrimdışı** çalışır: broker bağlantısı yok, emir iletimi yok, hiçbir
 ağ çağrısı yok. Sadece okuma ve analiz.
 
 ```bash
-python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\app.py
+python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\fx_vol_dashboard.py
 ```
 
 ---
@@ -19,10 +19,15 @@ python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\app.py
 |---|---|
 | Uygulama klasörü | `C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard` |
 | Başlatıcı | Masaüstünde **START FX Vol Dashboard.bat** — çift tıkla |
+| Tarayıcı adresi | http://localhost:**8511** (warrant monitor 8501'de kalır) |
 | Excel dosyası | `C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard_Bloomberg.xlsx` |
 
 Başlatıcıya çift tıklamak yeterli: siyah bir pencere açılır ve uygulama
 tarayıcıda gelir. O pencereyi kapatmak uygulamayı durdurur.
+
+Bu uygulama **8511** portunu kullanır. Masaüstündeki warrant monitor 8501'de
+çalıştığı için ikisi birbirini ezmez; adres çubuğunda 8511 görmüyorsan yanlış
+uygulamaya bakıyorsun demektir.
 
 ---
 
@@ -35,7 +40,12 @@ tarayıcıda gelir. O pencereyi kapatmak uygulamayı durdurur.
 4. Uygulamayı çalıştır, sol taraftaki **Upload** alanına CSV'yi bırak.
 
 Tek dosya hem FX anlık görüntüsünü hem de bütün opsiyon zincirlerini taşır.
-İki ayrı yükleme gerekmez.
+
+**Skew için ikinci dosya:** `excel\Skew_Bloomberg.xlsx` dosyasını aç, **Skew**
+sekmesindeki `E2` hücresi `READY - safe to export` olunca o sekmeyi CSV olarak
+kaydet ve aynı yükleme alanına bırak. Uygulama dosyayı kendisi tanır ve
+`data\skew.csv` olarak saklar; FX deposuna karışmaz. İki dosya birlikte
+bırakılabilir.
 
 ---
 
@@ -66,6 +76,37 @@ TSM, SOFI, NVO** (ve zincir çekilebilirse EURUSD).
 - **Son 10 gün IV ve RV** aynı grafikte, aradaki fark gölgeli.
 - Rejim bandı, günün beklenen aralığı ve stop merdiveni, pozisyon büyüklüğü,
   vade yapısı, geçmiş grafikleri.
+
+### Sekme 3 — Skew
+
+Skew'ün kendi geçmişine göre nerede durduğu ve spot hareketinin açıklamadığı
+kısmı. Kapsam: **SPX, NDX, SMH, NVDA, META, GOOG, MRVL, VST, TSM, SOFI, NVO**
+ve **EURUSD, GBPUSD, EURGBP**.
+
+- **Isı haritası**: her varlık için RR 1M, 1M−3M skew, kanat primi ve ATM vol
+  yüzdeliği. Kırmızı RR = aşağı yön korumasının olağandışı pahalı olması.
+- **Özet tablo**: RR (call vol − put vol), RR/ATM, yüzdelik, 5 günlük değişim,
+  `resid z`, skor ve ilk uyarı.
+- **Varlık alt sekmeleri**: başlık, RR/ATM ve spot grafiği (p10/p90
+  çizgileriyle), smile karşılaştırması (bugün, bir ay önce, 3M).
+
+**Ölçüler.** Endeks setinde kanatlar %95/%105, hisse setinde %90/%110
+moneyness (Setup sayfasından değişir). FX'te 25 delta kanatlar ATM, RR ve
+BF'den yeniden kurulur. Hepsi aynı işaret kuralını kullanır: negatif RR =
+put'lar daha pahalı.
+
+**`resid z`.** Günlük RR/ATM değişimi günlük getiriye regres edilir; beta'nın
+açıklamadığı kısım 5 gün toplanır ve geçmişteki bütün 5 günlük toplamlara
+göre z-skoru alınır. Spot düşerken skew'ün dikleşmesi normaldir, bu ölçü onu
+ayıklar. −1.5 altı = taze koruma talebi, +1.5 üstü = koruma satılıyor.
+
+**Skor.** %35 seviye (yüzdelik ve z) + %65 `resid z`. FX sekmesindeki skorla
+aynı ağırlıklar, ama değişim tarafı ham 5 günlük değişim yerine spot'tan
+arındırılmış değişimdir. **Yön tahmini değil, pozisyonlanma okumasıdır.**
+Endeks skew'ü yapısal olarak negatiftir; anlamlı olan kendi geçmişine göre uç
+değerler ve spot'la uyumsuzluklardır.
+
+60 satırdan az geçmişi olan varlıkta yüzdelik ve skor gösterilmez.
 
 ---
 
@@ -118,6 +159,8 @@ başlık bunu açıkça yazar.
 | **PairHist** | Yüzdelik ve z-skor hesabı için pariteye özel BDH geçmişi. |
 | **Surface** | Tam volatilite yüzeyi (ATM, 25R, 25B, 10R, 10B × 8 vade). |
 | **Export** | CSV olarak kaydedilen sayfa: 5–7. satırlar pariteler, 10. satırdan itibaren zincir. |
+| *Skew_Bloomberg.xlsx* → **Skew** | Ayrı çalışma kitabı. Varlık başına BDH geçmişi (~14 ay). CSV olarak kaydedilen sayfa budur. |
+| *Skew_Bloomberg.xlsx* → **Setup** | Bloomberg alan adları (INDEX / STOCK seti) ve hızlı kontrol hücreleri. |
 | Dashboard / History / Notes | Orijinal tek parite ekranı ve ticker referansı. |
 
 ### Chain sekmesi girdileri
@@ -161,6 +204,13 @@ volatilite yüzeyi.
 | `days_to_expiry` | Vadeye kalan gün |
 | `underlying_price`, `multiplier` | Dayanak fiyatı ve çarpan |
 
+**Skew bloğu** — `skew_date` ile başlayan gruplar. Grubun bir üst satırı
+varlık etiketi, bir alt satırı Bloomberg alanı (okunmaz), veri iki satır
+aşağıdan başlar. Hisse grubu: `px, put_1m, atm_1m, call_1m, put_3m, atm_3m,
+call_3m`. FX: her seri ayrı grup — `spot, atm_1m, rr25_1m, bf25_1m, atm_3m,
+rr25_3m, bf25_3m`. Bu başlık `date` ile başlamadığı ve `strike` içermediği
+için mevcut iki parser dosyayı görmez.
+
 ### Dil ve ayraç
 
 Her iki Excel biçimi de otomatik tanınır:
@@ -192,14 +242,15 @@ fxvol/
   vol.py       sigma, beklenen hareket, yüzdelik, smile, vade yapısı
   gamma.py     Black-Scholes gamma, GEX, duvarlar, flip, veri kontrolleri
   signals.py   rejim, pozisyon eğilimi, başlık, pozisyon büyüklüğü
+  skew.py      skew CSV ayrıştırma, RR/BF/vade ölçüleri, spot'tan arındırılmış değişim, uyarılar
   charts.py    yüzdelik şeridi ve IV/RV grafiği
-app.py         sadece arayüz — hesaplama yok
-tests/         118 test
+fx_vol_dashboard.py   sadece arayüz — hesaplama yok
+tests/         131 test
 data/
   incoming/    günlük CSV'ler buraya
   store/       snapshots.parquet, her çalıştırmada yeniden kurulur
   sample/      test verisi
-excel/         Bloomberg çalışma kitabının kopyası
+excel/         Bloomberg çalışma kitabının kopyası ve Skew_Bloomberg.xlsx
 ```
 
 `fxvol/` paketi **streamlit import etmez**; hesaplama mantığı başka bir araçtan
@@ -231,11 +282,20 @@ pozisyonu yoktur. Gamma okuması için CME EUR future opsiyonu gerekir; ticker'�
 
 ---
 
+**Skew sekmesinde bir varlık "no rows with put, ATM and call vols" diyor.**
+Alan adı o varlık için çalışmıyor. `Skew_Bloomberg.xlsx` → Setup sayfasındaki
+hızlı kontrol hücrelerine bak; `#N/A Invalid Field` görürsen `FLDS <GO>` ile
+doğru adı bulup sarı hücreye yaz.
+
+**Skew `E2` hücresi PARTIAL'da kalıyor.** 3. satır her bloğun kaç tarih aldığını
+gösterir. Yeni listelenmiş ya da opsiyonu az olan bir hisse 200 satırın altında
+kalabilir; o blok ya çıkarılır ya da durum göz ardı edilip kaydedilir.
+
 ## 10. Kapsam dışı
 
 Emir iletimi, broker API'si, canlı veri akışı, backtest motoru, kimlik
 doğrulama, sunucuya kurulum. Bunlardan biri gerekiyorsa önce konuşalım.
 
 ```bash
-python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\app.py
+python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\fx_vol_dashboard.py
 ```
