@@ -36,11 +36,8 @@ uygulamaya bakıyorsun demektir.
 1. Excel dosyasını aç: `Desktop\FX_Vol_Dashboard_Bloomberg.xlsx`
 2. Bloomberg'in hesaplamayı bitirmesini bekle. **Chain** sekmesindeki durum
    hücresi (P sütunu, sağ üst) `READY - safe to export` yazana kadar bekle.
-3. **İKİ dosya kaydet:**
-   - **Export** sekmesi → CSV (parite anlık görüntüsü)
-   - **Chain** sekmesi → CSV (opsiyon zincirleri)
-4. Uygulamayı çalıştır. Export CSV'sini **Daily exports** alanına, Chain CSV'sini
-   **Option chain only** alanına bırak.
+3. **Export** sekmesini CSV olarak kaydet.
+4. Uygulamayı çalıştır, sol taraftaki **Daily exports** alanına CSV'yi bırak.
 
 Tek dosya hem FX anlık görüntüsünü hem de bütün opsiyon zincirlerini taşır.
 
@@ -161,8 +158,7 @@ başlık bunu açıkça yazar.
 | **Pairs** | Üç FX paritesi için canlı veri (spot, bid/ask, vade yapısı, yüzdelikler, türetilmiş alanlar). |
 | **PairHist** | Yüzdelik ve z-skor hesabı için pariteye özel BDH geçmişi. |
 | **Surface** | Tam volatilite yüzeyi (ATM, 25R, 25B, 10R, 10B × 8 vade). |
-| **Export** | **1. CSV**: 5–7. satırlar, parite başına bir anlık görüntü. |
-| **Chain** | **2. CSV**: opsiyon zincirleri. 13. satırdaki başlık parser sözleşmesidir. |
+| **Export** | CSV olarak kaydedilen sayfa: 5–7. satırlar pariteler, 10. satırdan itibaren zincir. Tek dosya her şeyi taşır. |
 | *Skew_Bloomberg.xlsx* → **Skew** | Ayrı çalışma kitabı. Varlık başına BDH geçmişi (~14 ay). CSV olarak kaydedilen sayfa budur. |
 | *Skew_Bloomberg.xlsx* → **Setup** | Bloomberg alan adları (INDEX / STOCK seti) ve hızlı kontrol hücreleri. |
 | Dashboard / History / Notes | Orijinal tek parite ekranı ve ticker referansı. |
@@ -299,6 +295,22 @@ kalabilir; o blok ya çıkarılır ya da durum göz ardı edilip kaydedilir.
 
 Emir iletimi, broker API'si, canlı veri akışı, backtest motoru, kimlik
 doğrulama, sunucuya kurulum. Bunlardan biri gerekiyorsa önce konuşalım.
+
+```bash
+python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\fx_vol_dashboard.py
+```
+
+
+## 11. Excel dosyasını düzenlerken dikkat
+
+Bloomberg'in `BDS` ve `BDH` formülleri **dinamik dizi** formülleridir: sonucu
+kadar aşağı yayılırlar. Dosya Python (openpyxl) ile kaydedilirse bu formüller
+o anki boyutlarına **kilitlenir**. Zincir ertesi ay farklı sayıda satır
+döndürdüğünde sonuç kilitli aralığa sığmaz ve her yerde `#SPILL!` çıkar.
+
+2026-12-03'te tam olarak bu oldu: 43 pull Kasım boyutlarına kilitlenmişti.
+Dosyayı Python ile düzenleyen her betik, kaydettikten sonra hiçbir formülün
+diziye dönüşmediğini doğrulamalıdır (`ArrayFormula` sayısı sıfır olmalı).
 
 ```bash
 python -m streamlit run C:\Users\zorbey.caliskan\Desktop\FX_Vol_Dashboard\fx_vol_dashboard.py
