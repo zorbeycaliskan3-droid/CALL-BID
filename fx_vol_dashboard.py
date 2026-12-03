@@ -77,6 +77,27 @@ if uploads:
         try:
             parsed = parse_snapshot(target)
         except ValueError as error:
+            # The Chain sheet on its own carries no snapshot block. Take it as a
+            # chain file rather than rejecting it: either sheet is a fair thing
+            # to save.
+            if has_chain_block(target):
+                try:
+                    chain_only = parse_chain(target)
+                except ValueError as chain_error:
+                    target.unlink()
+                    st.sidebar.error(f"{upload.name}: {chain_error}")
+                    continue
+                chain_path.parent.mkdir(parents=True, exist_ok=True)
+                chain_path.write_bytes(target.read_bytes())
+                target.unlink()
+                per = chain_only.groupby("underlying", sort=False).size()
+                listing = ", ".join(f"{name} {count}" for name, count in per.items())
+                st.sidebar.success(f"{upload.name}: chains — {listing}")
+                st.sidebar.info(
+                    "That was the Chain sheet: gamma is loaded, but it holds no FX "
+                    "snapshot. Save the **Export** sheet too for the FX pairs tab."
+                )
+                continue
             target.unlink()
             st.sidebar.error(f"{upload.name}: {error}")
             continue
