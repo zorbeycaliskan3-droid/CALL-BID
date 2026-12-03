@@ -36,8 +36,11 @@ uygulamaya bakıyorsun demektir.
 1. Excel dosyasını aç: `Desktop\FX_Vol_Dashboard_Bloomberg.xlsx`
 2. Bloomberg'in hesaplamayı bitirmesini bekle. **Chain** sekmesindeki durum
    hücresi (P sütunu, sağ üst) `READY - safe to export` yazana kadar bekle.
-3. **Export** sekmesini CSV olarak kaydet.
-4. Uygulamayı çalıştır, sol taraftaki **Upload** alanına CSV'yi bırak.
+3. **İKİ dosya kaydet:**
+   - **Export** sekmesi → CSV (parite anlık görüntüsü)
+   - **Chain** sekmesi → CSV (opsiyon zincirleri)
+4. Uygulamayı çalıştır. Export CSV'sini **Daily exports** alanına, Chain CSV'sini
+   **Option chain only** alanına bırak.
 
 Tek dosya hem FX anlık görüntüsünü hem de bütün opsiyon zincirlerini taşır.
 
@@ -158,7 +161,8 @@ başlık bunu açıkça yazar.
 | **Pairs** | Üç FX paritesi için canlı veri (spot, bid/ask, vade yapısı, yüzdelikler, türetilmiş alanlar). |
 | **PairHist** | Yüzdelik ve z-skor hesabı için pariteye özel BDH geçmişi. |
 | **Surface** | Tam volatilite yüzeyi (ATM, 25R, 25B, 10R, 10B × 8 vade). |
-| **Export** | CSV olarak kaydedilen sayfa: 5–7. satırlar pariteler, 10. satırdan itibaren zincir. |
+| **Export** | **1. CSV**: 5–7. satırlar, parite başına bir anlık görüntü. |
+| **Chain** | **2. CSV**: opsiyon zincirleri. 13. satırdaki başlık parser sözleşmesidir. |
 | *Skew_Bloomberg.xlsx* → **Skew** | Ayrı çalışma kitabı. Varlık başına BDH geçmişi (~14 ay). CSV olarak kaydedilen sayfa budur. |
 | *Skew_Bloomberg.xlsx* → **Setup** | Bloomberg alan adları (INDEX / STOCK seti) ve hızlı kontrol hücreleri. |
 | Dashboard / History / Notes | Orijinal tek parite ekranı ve ticker referansı. |
